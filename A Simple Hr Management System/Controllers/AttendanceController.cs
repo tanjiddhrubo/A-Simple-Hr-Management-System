@@ -16,7 +16,7 @@ namespace A_Simple_Hr_Management_System.Controllers
         }
 
         // GET: /Attendance
-        public IActionResult Index(DateOnly? date) // <-- 1. Accept a date
+        public IActionResult Index(DateOnly? date) 
         {
             var selectedCompanyIdCookie = Request.Cookies["SelectedCompanyId"];
             List<Attendance> attendances = new List<Attendance>();

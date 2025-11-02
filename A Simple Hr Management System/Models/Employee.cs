@@ -39,7 +39,7 @@ namespace A_Simple_Hr_Management_System.Models
         public decimal Medical { get; set; }
 
         [Column(TypeName = "decimal(18, 2)")]
-        public decimal Others { get; set; } // <-- THE FIX IS HERE
+        public decimal Others { get; set; } 
 
         [Required]
         public Guid ComId { get; set; }

@@ -26,8 +26,8 @@ namespace A_Simple_Hr_Management_System.Controllers
                 employees = _unitOfWork.Employees.GetAll(e => e.ComId == companyId, includeProperties: "Designation,Department,Shift").ToList();
                 ViewBag.SelectedCompanyName = _unitOfWork.Companies.Get(c => c.ComId == companyId)?.ComName;
             }
-
-            return View(employees);
+            
+                                     return View(employees);
         }
 
         // GET: Employee/Create
