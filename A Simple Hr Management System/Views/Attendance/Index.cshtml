@@ -1,53 +1,118 @@
-﻿@model IEnumerable<A_Simple_Hr_Management_System.Models.Attendance>
+﻿@* 1. The @model directive is GONE *@
 
 @{
     ViewData["Title"] = "Attendance Records";
-    DateOnly selectedDate = ViewBag.SelectedDate;
 }
 
 @if (ViewBag.SelectedCompanyName != null)
 {
     <h1>Attendance for: @ViewBag.SelectedCompanyName</h1>
 
-    <form asp-action="Index" method="get" class="row g-3 mb-3 align-items-end">
+    @* 2. The <form> is now a simple <div> *@
+    <div class="row g-3 mb-3 align-items-end">
         <div class="col-md-3">
             <label for="date" class="form-label">Select Date:</label>
-            <input type="date" id="date" name="date" class="form-control" value="@selectedDate.ToString("yyyy-MM-dd")" />
+            <input type="date" id="date" name="date" class="form-control" />
         </div>
         <div class="col-md-2">
-            <button type="submit" class="btn btn-info">Filter</button>
+            @* 3. The button is type="button" and has an ID *@
+            <button type="button" id="btnFilter" class="btn btn-info">Filter</button>
         </div>
-    </form>
+    </div>
 
     <p>
-        <a asp-action="BulkAttendance" asp-route-date="@selectedDate.ToString("yyyy-MM-dd")" class="btn btn-primary">Bulk Attendance Entry</a>
+        @* 4. The link gets an ID *@
+        <a id="bulkEntryLink" asp-action="BulkAttendance" class="btn btn-primary">Bulk Attendance Entry</a>
     </p>
 
-    <table class="table">
-        <thead>
-            <tr>
-                <th>Employee</th>
-                <th>Date</th>
-                <th>Status</th>
-                <th>In Time</th>
-                <th>Out Time</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var item in Model)
-            {
-                <tr>
-                    <td>@item.Employee?.EmpName</td>
-                    <td>@item.dtDate.ToString("dd-MMM-yyyy")</td>
-                    <td>@item.AttStatus</td>
-                    <td>@item.InTime?.ToString("hh:mm tt")</td>
-                    <td>@item.OutTime?.ToString("hh:mm tt")</td>
-                </tr>
-            }
-        </tbody>
-    </table>
+    @* 5. The <div> for Tabulator *@
+    <div id="attendance-table" class="mt-3"></div>
 }
 else
 {
     <div class="alert alert-info">Please select a company to see attendance records.</div>
+}
+@section Scripts {
+    <script>
+        // Safer function to format C# TimeOnly string
+        function formatTime(cell) {
+            const timeString = cell.getValue();
+            if (!timeString) { // Checks for null or empty
+                return ""; 
+            }
+            try {
+                // Parse the "HH:mm:ss" string
+                const [hour, minute] = timeString.split(':');
+                const dateObj = new Date(1970, 0, 1, hour, minute);
+                // Format to 12-hour AM/PM
+                return dateObj.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+            } catch (e) {
+                return timeString; // Return raw string if formatting fails
+            }
+        }
+
+        // Safer function to format C# DateOnly string
+        function formatDate(cell) {
+            const dateString = cell.getValue();
+            if (!dateString) {
+                return "";
+            }
+            try {
+                const d = new Date(dateString);
+                // Add 1 day (JS Date parsing of "yyyy-MM-dd" can be off by one day)
+                d.setDate(d.getDate() + 1); 
+                return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+            } catch (e) {
+                return dateString;
+            }
+        }
+
+        $(document).ready(function () {
+            
+            const dateInput = $('#date');
+            const bulkLink = $('#bulkEntryLink');
+            const baseUrl = '@Url.Action("BulkAttendance", "Attendance")';
+            const loadUrl = "@Url.Action("LoadAttendance", "Attendance")";
+
+            // Set default date to today
+            if (!dateInput.val()) {
+                dateInput.val(new Date().toISOString().split('T')[0]);
+            }
+            
+            // Set the initial href for the bulk link
+            bulkLink.attr('href', baseUrl + '?date=' + dateInput.val());
+
+            // Initialize Tabulator
+            var table = new Tabulator("#attendance-table", {
+                layout: "fitColumns",
+                placeholder: "No Data Available",
+                columns: [
+                    { title: "Employee", field: "empName", headerFilter: "input" },
+                    { title: "Date", field: "dtDate", formatter: formatDate },
+                    { title: "Status", field: "attStatus", headerFilter: "input" },
+                    { title: "In Time", field: "inTime", formatter: formatTime },
+                    { title: "Out Time", field: "outTime", formatter: formatTime }
+                ]
+            });
+
+            // This function loads the data
+            function loadTableData() {
+                const selectedDate = dateInput.val();
+                if (!selectedDate) {
+                    return; // Don't load if date is empty
+                }
+                // Update the bulk link
+                bulkLink.attr('href', baseUrl + '?date=' + selectedDate);
+                // Load data into Tabulator
+                table.setData(loadUrl, { date: selectedDate });
+            }
+
+            // Wire up the filter button
+            $('#btnFilter').on('click', loadTableData);
+            
+            // Automatically load data on page load
+            loadTableData();
+
+        });
+    </script>
 }

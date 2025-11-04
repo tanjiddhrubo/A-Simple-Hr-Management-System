@@ -1,6 +1,6 @@
 ﻿using A_Simple_Hr_Management_System.Interfaces;
 using A_Simple_Hr_Management_System.Models;
-using A_Simple_Hr_Management_System.ViewModels; 
+using A_Simple_Hr_Management_System.ViewModels;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 
@@ -15,30 +15,79 @@ namespace A_Simple_Hr_Management_System.Controllers
             _unitOfWork = unitOfWork;
         }
 
-        // GET: /Attendance
-        public IActionResult Index(DateOnly? date) 
+        private Guid? GetSelectedCompanyId()
         {
-            var selectedCompanyIdCookie = Request.Cookies["SelectedCompanyId"];
-            List<Attendance> attendances = new List<Attendance>();
+            var cookie = Request.Cookies["SelectedCompanyId"];
+            if (Guid.TryParse(cookie, out Guid companyId))
+                return companyId;
+            return null;
+        }
 
-            // 2. Default to today if no date is provided
-            DateOnly attendanceDate = date ?? DateOnly.FromDateTime(DateTime.Today);
-            ViewBag.SelectedDate = attendanceDate; // Pass the date to the view
-
-            if (Guid.TryParse(selectedCompanyIdCookie, out Guid companyId))
+        public IActionResult Index()
+        {
+            var companyId = GetSelectedCompanyId();
+            if (companyId.HasValue)
             {
-                // 3. Filter by Company ID AND the selected date
-                attendances = _unitOfWork.Attendances
-                    .GetAll(a => a.ComId == companyId && a.dtDate == attendanceDate, includeProperties: "Employee")
-                    .ToList();
-
                 ViewBag.SelectedCompanyName = _unitOfWork.Companies.Get(c => c.ComId == companyId)?.ComName;
             }
 
-            return View(attendances);
+            // Return the empty view, no model is passed
+            return View();
         }
 
-        // This is the new "Bulk Operation" page
+        // This is the single, correct method for loading the Index page's table
+        [HttpGet]
+        public IActionResult LoadAttendance(string date)
+        {
+            DateOnly parsedDate;
+            try
+            {
+                // This is the key fix. We are telling C# the EXACT format
+                // that the JavaScript date picker is sending.
+                parsedDate = DateOnly.ParseExact(date, "yyyy-MM-dd");
+            }
+            catch (Exception)
+            {
+                // If the date string is bad, return empty.
+                return Json(new List<Attendance>());
+            }
+
+            var companyId = GetSelectedCompanyId();
+            if (companyId == null)
+            {
+                return Json(new List<Attendance>());
+            }
+
+            try
+            {
+                // Your query is correct, now it will run with the correct date.
+                var attendanceData = _unitOfWork.Attendances.GetAll(
+                    a => a.ComId == companyId && a.dtDate == parsedDate,
+                    includeProperties: "Employee"
+                ).ToList();
+
+                var result = attendanceData.Select(a => new
+                {
+                    a.Id,
+                    a.EmpId,
+                    EmpName = a.Employee != null ? a.Employee.EmpName : "Unknown",
+                    a.dtDate,
+                    a.AttStatus,
+                    a.InTime,
+                    a.OutTime
+                });
+
+                // Return the direct result for Tabulator
+                return Json(result);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, "Internal server error");
+            }
+        }
+
+
+        // This is the GET method for the "Bulk Operation" page
         // GET: /Attendance/BulkAttendance
         public IActionResult BulkAttendance(DateOnly? date)
         {
@@ -87,6 +136,7 @@ namespace A_Simple_Hr_Management_System.Controllers
             return View(viewModelList);
         }
 
+        // This is the POST method for saving the bulk attendance
         [HttpPost]
         [ValidateAntiForgeryToken]
         public IActionResult SaveBulkAttendance(List<AttendanceVM> attendanceData)

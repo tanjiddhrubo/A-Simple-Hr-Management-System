@@ -1,5 +1,5 @@
 ﻿using A_Simple_Hr_Management_System.Interfaces;
-using A_Simple_Hr_Management_System.Models;
+using A_Simple_Hr_Management_System.Models; // Assuming Designation.cs is here
 using Microsoft.AspNetCore.Mvc;
 
 namespace A_Simple_Hr_Management_System.Controllers
@@ -13,24 +13,52 @@ namespace A_Simple_Hr_Management_System.Controllers
             _unitOfWork = unitOfWork;
         }
 
-        public IActionResult Index()
+        // Helper method to read the cookie
+        private Guid? GetSelectedCompanyId()
         {
-            // Try to read the selected company ID from the cookie
-            var selectedCompanyIdCookie = Request.Cookies["SelectedCompanyId"];
-            IEnumerable<Designation> designations = new List<Designation>();
-
-            if (Guid.TryParse(selectedCompanyIdCookie, out Guid companyId))
-            {
-                // If a valid company ID is found, filter the designations
-                designations = _unitOfWork.Designations.GetAll(d => d.ComId == companyId);
-                // Pass the selected company name to the view for display
-                ViewBag.SelectedCompanyName = _unitOfWork.Companies.Get(c => c.ComId == companyId)?.ComName;
-            }
-
-            return View(designations);
+            var cookie = Request.Cookies["SelectedCompanyId"];
+            if (Guid.TryParse(cookie, out Guid companyId))
+                return companyId;
+            return null;
         }
 
-        // method to return a PartialView
+        // MODIFIED: Index() now only returns the view shell
+        public IActionResult Index()
+        {
+            var companyId = GetSelectedCompanyId();
+            if (companyId.HasValue)
+            {
+                ViewBag.SelectedCompanyName = _unitOfWork.Companies.Get(c => c.ComId == companyId)?.ComName;
+            }
+            return View(); // Returns the empty view
+        }
+
+        // ADDED: New action to load data as JSON
+        [HttpGet]
+        public IActionResult LoadDesignations()
+        {
+            try
+            {
+                var companyId = GetSelectedCompanyId();
+                if (companyId == null)
+                {
+                    return Json(new List<Designation>());
+                }
+
+                
+                var designations = _unitOfWork.Designations.GetAll(d => d.ComId == companyId).ToList();
+
+                return Json(designations); // Return as a simple JSON array
+            }
+            catch (Exception ex)
+            {
+                // Added try...catch for safety
+                return StatusCode(500, new { message = "An error occurred while loading data." });
+            }
+        }
+
+
+        // GET: /Designation/Create
         public IActionResult Create()
         {
             var selectedCompanyIdCookie = Request.Cookies["SelectedCompanyId"];
@@ -40,30 +68,25 @@ namespace A_Simple_Hr_Management_System.Controllers
             }
 
             var designation = new Designation { ComId = companyId };
-            return PartialView("_Create", designation); 
+            return PartialView("_Create", designation);
         }
 
-
+        // POST: /Designation/CreateAjax
         [HttpPost]
         [ValidateAntiForgeryToken]
         public IActionResult CreateAjax(Designation designation)
         {
             if (ModelState.IsValid)
             {
-                designation.DesigId = Guid.NewGuid();
+                designation.DesigId = Guid.NewGuid(); // Assuming DesigId
                 _unitOfWork.Designations.Add(designation);
                 _unitOfWork.Save();
-                return Json(new { success = true });
+                return Ok(new { success = true });
             }
-
-            // If we got this far, something failed. Let's collect the errors.
-            var errors = ModelState.Values
-                                .SelectMany(v => v.Errors)
-                                .Select(e => e.ErrorMessage)
-                                .ToList();
-
-            return Json(new { success = false, errors = errors });
+            return BadRequest(new { success = false, message = "Validation Error." });
         }
+
+        // GET: /Designation/Edit/5
         public IActionResult Edit(Guid id)
         {
             var designation = _unitOfWork.Designations.Get(d => d.DesigId == id);
@@ -74,7 +97,7 @@ namespace A_Simple_Hr_Management_System.Controllers
             return PartialView("_Edit", designation);
         }
 
-        // POST: Saves changes from the Edit form
+        // POST: /Designation/EditAjax
         [HttpPost]
         [ValidateAntiForgeryToken]
         public IActionResult EditAjax(Designation designation)
@@ -83,12 +106,12 @@ namespace A_Simple_Hr_Management_System.Controllers
             {
                 _unitOfWork.Designations.Update(designation);
                 _unitOfWork.Save();
-                return Json(new { success = true });
+                return Ok(new { success = true });
             }
-            return Json(new { success = false, message = "Validation Error" });
+            return BadRequest(new { success = false, message = "Validation Error" });
         }
 
-        // POST: Deletes a designation via Ajax
+        // POST: /Designation/DeleteAjax/5
         [HttpPost]
         [ValidateAntiForgeryToken]
         public IActionResult DeleteAjax(Guid id)
@@ -96,13 +119,12 @@ namespace A_Simple_Hr_Management_System.Controllers
             var designation = _unitOfWork.Designations.Get(d => d.DesigId == id);
             if (designation == null)
             {
-                return Json(new { success = false, message = "Error: Not Found" });
+                return BadRequest(new { success = false, message = "Error: Not Found" });
             }
 
             _unitOfWork.Designations.Remove(designation);
             _unitOfWork.Save();
-            return Json(new { success = true, message = "Delete successful." });
+            return Ok(new { success = true, message = "Delete successful." });
         }
     }
-
 }

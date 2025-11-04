@@ -13,19 +13,60 @@ namespace A_Simple_Hr_Management_System.Controllers
             _unitOfWork = unitOfWork;
         }
 
-        // GET: /Shift
+        /* // GET: /Shift
+         public IActionResult Index()
+         {
+             var selectedCompanyIdCookie = Request.Cookies["SelectedCompanyId"];
+             IEnumerable<Shift> shifts = new List<Shift>();
+
+             if (Guid.TryParse(selectedCompanyIdCookie, out Guid companyId))
+             {
+                 shifts = _unitOfWork.Shifts.GetAll(s => s.ComId == companyId);
+                 ViewBag.SelectedCompanyName = _unitOfWork.Companies.Get(c => c.ComId == companyId)?.ComName;
+             }
+
+             return View(shifts);
+         }*/
+
+        private Guid? GetSelectedCompanyId()
+        {
+            var cookie = Request.Cookies["SelectedCompanyId"];
+            if (Guid.TryParse(cookie, out Guid companyId))
+                return companyId;
+            return null;
+        }
+
         public IActionResult Index()
         {
-            var selectedCompanyIdCookie = Request.Cookies["SelectedCompanyId"];
-            IEnumerable<Shift> shifts = new List<Shift>();
-
-            if (Guid.TryParse(selectedCompanyIdCookie, out Guid companyId))
+            var companyId = GetSelectedCompanyId();
+            if (companyId.HasValue)
             {
-                shifts = _unitOfWork.Shifts.GetAll(s => s.ComId == companyId);
                 ViewBag.SelectedCompanyName = _unitOfWork.Companies.Get(c => c.ComId == companyId)?.ComName;
             }
 
-            return View(shifts);
+            // Return the empty view, no model is passed
+            return View();
+        }
+
+        [HttpGet]
+        public IActionResult LoadShifts()
+        {
+            try
+            {
+                var companyId = GetSelectedCompanyId();
+                if (companyId == null)
+                {
+                    // Tabulator needs an empty array if there's no data
+                    return Json(new List<Shift>());
+                }
+                var shifts = _unitOfWork.Shifts.GetAll(s => s.ComId == companyId);
+                return Json(shifts);
+            }
+            catch (Exception ex)
+            {
+                // Log the exception (not implemented here)
+                return StatusCode(500, "Internal server error");
+            }
         }
 
         // GET: /Shift/Create

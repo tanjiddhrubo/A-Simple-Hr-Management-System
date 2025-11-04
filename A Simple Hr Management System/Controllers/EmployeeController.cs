@@ -14,21 +14,84 @@ namespace A_Simple_Hr_Management_System.Controllers
         {
             _unitOfWork = unitOfWork;
         }
+        /*
+         public IActionResult Index()
+         {
+             var selectedCompanyIdCookie = Request.Cookies["SelectedCompanyId"];
+             List<Employee> employees = new List<Employee>();
+
+             if (Guid.TryParse(selectedCompanyIdCookie, out Guid companyId))
+             {
+                 // Use the new `includeProperties` to load related data
+                 employees = _unitOfWork.Employees.GetAll(e => e.ComId == companyId, includeProperties: "Designation,Department,Shift").ToList();
+                 ViewBag.SelectedCompanyName = _unitOfWork.Companies.Get(c => c.ComId == companyId)?.ComName;
+             }
+
+                 return View(employees);
+         }
+        */
 
         public IActionResult Index()
         {
-            var selectedCompanyIdCookie = Request.Cookies["SelectedCompanyId"];
-            List<Employee> employees = new List<Employee>();
-
-            if (Guid.TryParse(selectedCompanyIdCookie, out Guid companyId))
+            var companyId = GetSelectedCompanyId();
+            if (companyId.HasValue)
             {
-                // Use the new `includeProperties` to load related data
-                employees = _unitOfWork.Employees.GetAll(e => e.ComId == companyId, includeProperties: "Designation,Department,Shift").ToList();
                 ViewBag.SelectedCompanyName = _unitOfWork.Companies.Get(c => c.ComId == companyId)?.ComName;
             }
-            
-                                     return View(employees);
+            return View(); // Just returns the empty view shell
         }
+
+        private Guid? GetSelectedCompanyId()
+        {
+            var cookie = Request.Cookies["SelectedCompanyId"];
+            if (Guid.TryParse(cookie, out Guid companyId))
+                return companyId;
+            return null;
+        }
+        // Add this new action to EmployeeController.cs
+
+        [HttpGet]
+        public IActionResult LoadEmployees()
+        {
+            try
+            {
+                var companyId = GetSelectedCompanyId(); // Use your existing helper
+                if (companyId == null)
+                {
+                    // No company selected, return an empty data set
+                    return Json(new { data = new List<Employee>() });
+                }
+
+                var allEmployees = _unitOfWork.Employees.GetAll(
+                    e => e.ComId == companyId,
+                    includeProperties: "Designation,Department,Shift"
+                ).ToList(); // .ToList() executes the query
+
+                // Project to a new object (ViewModel or anonymous)
+                // This flattens the data for JSON and prevents circular reference errors.
+                var employeeData = allEmployees.Select(e => new
+                {
+                    e.EmpId, // We need the ID for the Edit/Delete buttons
+                    e.EmpCode,
+                    e.EmpName,
+                    // Use ?. (null conditional operator) just in case a relationship is missing
+                    DesignationName = e.Designation?.DesigName,
+                    DepartmentName = e.Department?.DeptName,
+                    ShiftName = e.Shift?.ShiftName,
+                    e.Gross,
+                    
+                });
+
+                // Return as JSON in the format DataTables expects
+                return Json(new { data = employeeData });
+            }
+            catch (Exception ex)
+            {
+                // Log the error
+                return StatusCode(500, new { message = ex.Message });
+            }
+        }
+
 
         // GET: Employee/Create
         // GET: Returns the form as a partial view for the modal
@@ -72,12 +135,12 @@ namespace A_Simple_Hr_Management_System.Controllers
                 employeeVM.Employee.EmpId = Guid.NewGuid();
                 _unitOfWork.Employees.Add(employeeVM.Employee);
                 _unitOfWork.Save();
-                return Json(new { success = true });
+                return Ok(new { success = true });
             }
 
             // If validation fails, return an error
             var errors = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToList();
-            return Json(new { success = false, errors = errors });
+            return BadRequest(new { success = false, errors = errors });
         }
 
         // GET: Employee/Edit/5
@@ -123,11 +186,11 @@ namespace A_Simple_Hr_Management_System.Controllers
 
                 _unitOfWork.Employees.Update(employeeVM.Employee);
                 _unitOfWork.Save();
-                return Json(new { success = true });
+                return Ok(new { success = true });
             }
 
             var errors = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToList();
-            return Json(new { success = false, errors = errors });
+            return BadRequest(new { success = false, errors = errors });
         }
 
         // POST: Employee/DeleteAjax/5
@@ -138,12 +201,12 @@ namespace A_Simple_Hr_Management_System.Controllers
             var employee = _unitOfWork.Employees.Get(e => e.EmpId == id);
             if (employee == null)
             {
-                return Json(new { success = false, message = "Error: Not Found" });
+                return BadRequest(new { success = false, message = "Error: Not Found" });
             }
 
             _unitOfWork.Employees.Remove(employee);
             _unitOfWork.Save();
-            return Json(new { success = true, message = "Delete successful." });
+            return Ok(new { success = true, message = "Delete successful." });
         }
     }
 }
